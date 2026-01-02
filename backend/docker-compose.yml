@@ -1,0 +1,52 @@
+
+version: '3.8'
+
+services:
+  backend:
+    build: .
+    container_name: esg_backend
+    restart: always
+    ports:
+      - "5001:5001"
+    environment:
+      - NODE_ENV=development
+      - PORT=5001
+      - MONGO_URI=mongodb://mongo:27017/esg_suite
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_EXPIRES_IN=1d
+    volumes:
+      - .:/usr/src/app
+      - /usr/src/app/node_modules
+    depends_on:
+      - mongo
+
+  mongo:
+    image: mongo:latest
+    container_name: esg_mongo
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  n8n:
+    image: n8nio/n8n
+    container_name: esg_n8n
+    restart: always
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - NODE_ENV=production
+      - WEBHOOK_URL=http://localhost:5678/
+      # Optional: To use a different database
+      # - DB_TYPE=mongodb
+      # - DB_MONGODB_CONNECTION_URL=mongodb://mongo:27017/n8n_db
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+volumes:
+  mongo-data:
+  n8n-data:

@@ -1,0 +1,19 @@
+# Ignora le dipendenze locali, verranno installate nel container
+node_modules
+
+# Ignora i file di ambiente, verranno forniti da docker-compose
+.env
+.env.local
+.env.development
+.env.production
+
+# Ignora i log di npm e altri file di debug
+npm-debug.log
+yarn-error.log
+
+# Ignora la cartella di Git
+.git
+.gitignore
+
+# Ignora la cartella degli upload se presente localmente
+uploads

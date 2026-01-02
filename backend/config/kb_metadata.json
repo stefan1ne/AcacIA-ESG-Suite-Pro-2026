@@ -1,0 +1,114 @@
+{
+  "kb_files_metadata": [
+    {
+      "filename": "direttiva sostenibilità legge CSRD.pdf",
+      "category": "normativa",
+      "subcategory": "CSRD",
+      "topics": ["governance", "reporting", "strategy", "compliance"],
+      "language": "IT",
+      "version": 1,
+      "description": "Direttiva CSRD e recepimento nella legislazione italiana",
+      "applies_to": ["esrs_mandatory"]
+    },
+    {
+      "filename": "EFRAG IG 2 Value Chain_final.pdf",
+      "category": "best_practice",
+      "subcategory": "EFRAG",
+      "topics": ["value_chain", "governance", "environmental", "social"],
+      "language": "EN",
+      "version": 1,
+      "description": "EFRAG Implementation Guide - Value Chain Analysis",
+      "applies_to": ["esrs_mandatory", "esrs_voluntary"]
+    },
+    {
+      "filename": "famoso stop the clock modifica date direttiva csrd.pdf",
+      "category": "normativa",
+      "subcategory": "CSRD",
+      "topics": ["reporting", "governance", "compliance", "timelines"],
+      "language": "IT",
+      "version": 1,
+      "description": "Modifiche alle date di implementazione della direttiva CSRD",
+      "applies_to": ["esrs_mandatory", "esrs_voluntary"]
+    },
+    {
+      "filename": "IG-1-Materiality-Assessment-ITA.pdf",
+      "category": "best_practice",
+      "subcategory": "EFRAG",
+      "topics": ["materiality", "assessment", "double_materiality"],
+      "language": "IT",
+      "version": 1,
+      "description": "EFRAG Implementation Guide 1 - Valutazione della Materialità",
+      "applies_to": ["esrs_mandatory", "esrs_voluntary"]
+    },
+    {
+      "filename": "IG-3-List-of-ESRS-Data-Points-ITA.pdf",
+      "category": "best_practice",
+      "subcategory": "EFRAG",
+      "topics": ["esrs", "metrics", "data_points", "indicators"],
+      "language": "IT",
+      "version": 1,
+      "description": "EFRAG Implementation Guide 3 - Lista Punti Dati ESRS",
+      "applies_to": ["esrs_mandatory", "esrs_voluntary"]
+    },
+    {
+      "filename": "Manuale_Operativo_implementazione_volontaria_della_Sostenibilita_Standard_VSME-EFRAG).pdf",
+      "category": "best_practice",
+      "subcategory": "VSME",
+      "topics": ["governance", "implementation", "sme", "compliance"],
+      "language": "IT",
+      "version": 1,
+      "description": "Manuale Operativo per implementazione volontaria VSME Standard",
+      "applies_to": ["esrs_voluntary", "benefit_corp"]
+    },
+    {
+      "filename": "NIBR_GUIDA-SB_ITA.pdf",
+      "category": "best_practice",
+      "subcategory": "NIBR",
+      "topics": ["governance", "sustainability", "reporting", "sme"],
+      "language": "IT",
+      "version": 1,
+      "description": "Guida NIBR per Small Business - Sostenibilità e Reporting",
+      "applies_to": ["esrs_voluntary", "benefit_corp"]
+    },
+    {
+      "filename": "pacchetto omnibus italia decreto-legge-30-giugno-2025-n.-95-convertito-in-legge-08-agosto-2025-n.-118.pdf",
+      "category": "normativa",
+      "subcategory": "Italy_Legislation",
+      "topics": ["governance", "compliance", "legislation", "implementation"],
+      "language": "IT",
+      "version": 1,
+      "description": "Decreto-legge pacchetto omnibus Italia - Adeguamenti normativi",
+      "applies_to": ["esrs_mandatory", "esrs_voluntary"]
+    },
+    {
+      "filename": "recepimento CSRD legge italiana.pdf",
+      "category": "normativa",
+      "subcategory": "Italy_Legislation",
+      "topics": ["compliance", "governance", "reporting", "legislation"],
+      "language": "IT",
+      "version": 1,
+      "description": "Recepimento della direttiva CSRD nella legislazione italiana",
+      "applies_to": ["esrs_mandatory"]
+    },
+    {
+      "filename": "VSME Standard.pdf",
+      "category": "best_practice",
+      "subcategory": "VSME",
+      "topics": ["sme", "governance", "reporting", "sustainability"],
+      "language": "EN",
+      "version": 1,
+      "description": "VSME (Voluntary Sustainability Reporting) Standard per PMI",
+      "applies_to": ["esrs_voluntary", "benefit_corp"]
+    }
+  ],
+  "notes": {
+    "total_files": 10,
+    "description": "PDF della Knowledge Base italiana su CSRD, ESRS, e reporting sostenibilità",
+    "estimated_total_pages": "~450",
+    "estimated_total_chunks": "~300",
+    "upload_method": "Use kb-unified-upload.js script",
+    "webhook_url_env": "N8N_KB_WEBHOOK_URL",
+    "folder_env": "KB_PDF_FOLDER",
+    "source": "Italian official documents, EFRAG guides, VSME standard"
+  }
+}

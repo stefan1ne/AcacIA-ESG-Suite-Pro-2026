@@ -1,0 +1,390 @@
+name: esg-local
+
+networks:
+  esg-network:
+    driver: bridge
+
+volumes:
+  redis_data:
+  minio_data:
+  supabase_db_data:
+  supabase_storage_data:
+  qdrant_data:
+  n8n_data:
+
+services:
+  # -----------------------------
+  # APP (frontend/backend/nginx)
+  # -----------------------------
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: esg-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_URL=http://localhost:4000
+    depends_on:
+      - backend
+    networks:
+      - esg-network
+
+  backend:
+    build: ./backend
+    container_name: esg-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - NODE_ENV=development
+      - PORT=4000
+
+      # Supabase (Postgres) — usalo come DB principale
+      # Connessione diretta al Postgres Supabase:
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@supabase-db:5432/postgres
+
+      # Se usi Supabase REST (Kong) dal backend:
+      - SUPABASE_URL=http://supabase-kong:8000
+      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+
+      # Qdrant (tutti i vettori)
+      - QDRANT_URL=http://qdrant:6333
+
+      # Redis Queue
+      - REDIS_URL=redis://redis:6379/0
+
+      # Tika parser
+      - TIKA_URL=http://tika:9998
+
+      # n8n Webhook URLs
+      - N8N_WEBHOOK_BASE_URL=http://n8n:5678
+      - N8N_WEBHOOK_MODE=production
+      - N8N_GAP_ANALYSIS_WEBHOOK_URL=http://n8n:5678/webhook/generate-gap-analysis
+      - N8N_ACTION_PLAN_WEBHOOK_URL=http://n8n:5678/webhook/generate-action-plan
+      - N8N_KB_VECTORIZATION_WEBHOOK_URL=http://n8n:5678/webhook/vectorize-kb
+      - N8N_DOCUMENT_VECTORIZATION_WEBHOOK_URL=http://n8n:5678/webhook/vectorize-document
+      - N8N_REPORT_WEBHOOK_URL=http://n8n:5678/webhook/generate-report
+
+      # Storage: usiamo Supabase Storage (che sotto usa MinIO)
+      # Se il backend deve parlare direttamente a MinIO (opzionale):
+      - S3_ENDPOINT=http://minio:9000
+      - S3_ACCESS_KEY=${MINIO_ROOT_USER}
+      - S3_SECRET_KEY=${MINIO_ROOT_PASSWORD}
+      - S3_BUCKET=documents
+
+    ports:
+      - "4000:4000"
+    depends_on:
+      supabase-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      tika:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+      - ./uploads:/app/uploads
+      - /app/node_modules
+    networks:
+      - esg-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: esg-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./:/usr/share/nginx/html:ro
+      - ./config/nginx/nginx.dev.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+    networks:
+      - esg-network
+
+  # -----------------------------
+  # INFRA CORE (Redis, Tika, Qdrant)
+  # -----------------------------
+
+  redis:
+    image: redis:7-alpine
+    container_name: esg-redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - esg-network
+
+  tika:
+    image: apache/tika:latest
+    container_name: esg-tika
+    restart: unless-stopped
+    ports:
+      - "9998:9998"
+    networks:
+      - esg-network
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: esg-qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - esg-network
+
+  # -----------------------------
+  # PYTHON WORKER (OCR/Embedding/Pipeline)
+  # -----------------------------
+
+  worker_python:
+    build: ./worker-python
+    container_name: esg-worker-python
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - QDRANT_URL=http://qdrant:6333
+      - TIKA_URL=http://tika:9998
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@supabase-db:5432/postgres
+
+      # Storage (MinIO sotto Supabase Storage)
+      - S3_ENDPOINT=http://minio:9000
+      - S3_ACCESS_KEY=${MINIO_ROOT_USER}
+      - S3_SECRET_KEY=${MINIO_ROOT_PASSWORD}
+      - S3_BUCKET=documents
+
+      # tuning (dev)
+      - OCR_CONCURRENCY=1
+      - EMBED_BATCH_SIZE=64
+    depends_on:
+      - redis
+      - qdrant
+      - tika
+      - supabase-db
+      - minio
+    networks:
+      - esg-network
+
+  # -----------------------------
+  # N8N
+  # -----------------------------
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.120.4
+    container_name: esg-n8n
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - GENERIC_TIMEZONE=Europe/Rome
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_PAYLOAD_SIZE_MAX=52428800
+      - N8N_EXECUTION_DATA_PRUNE_INTERVAL=1h
+      - N8N_EXECUTION_DATA_MAX_AGE=7d
+      - N8N_DB_SQLITE_MEMORY_CACHE_SIZE=50
+      - NODE_OPTIONS=--max-old-space-size=2048
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - esg-network
+
+  # -----------------------------
+  # SUPABASE (self-hosted "completo")
+  # -----------------------------
+
+  supabase-db:
+    image: supabase/postgres:15.1.0.117
+    container_name: supabase-db
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - JWT_SECRET=${SUPABASE_JWT_SECRET}
+    volumes:
+      - supabase_db_data:/var/lib/postgresql/data
+      - supabase_storage_data:/var/lib/storage
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1 -p 5432"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - esg-network
+
+  supabase-kong:
+    image: kong:2.8
+    container_name: supabase-kong
+    restart: unless-stopped
+    depends_on:
+      - supabase-auth
+      - supabase-rest
+      - supabase-realtime
+      - supabase-storage
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_LOG_LEVEL: warn
+    ports:
+      # Evito conflitti con nginx/next/vite:
+      - "54321:8000"   # Supabase API Gateway (HTTP)
+      - "54322:8443"   # Supabase API Gateway (HTTPS)
+    volumes:
+      - ./supabase/kong.yml:/kong/declarative/kong.yml:ro
+    networks:
+      - esg-network
+
+  supabase-auth:
+    image: supabase/gotrue:v2.158.1
+    container_name: supabase-auth
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      GOTRUE_SITE_URL: http://localhost:3000
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@supabase-db:5432/postgres?sslmode=disable
+      GOTRUE_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      API_EXTERNAL_URL: http://localhost:54321
+    networks:
+      - esg-network
+
+  supabase-rest:
+    image: postgrest/postgrest:v12.2.8
+    container_name: supabase-rest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PGRST_DB_URI: postgres://postgres:${POSTGRES_PASSWORD}@supabase-db:5432/postgres
+      PGRST_DB_SCHEMA: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+    networks:
+      - esg-network
+
+  supabase-realtime:
+    image: supabase/realtime:v2.30.34
+    container_name: supabase-realtime
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_NAME: "realtime"
+      DB_HOST: supabase-db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: postgres
+      JWT_SECRET: ${SUPABASE_JWT_SECRET}
+      SECRET_KEY_BASE: ${SUPABASE_SECRET_KEY_BASE}
+      REPLICATION_MODE: RLS
+      PORT: 4000      
+      RLIMIT_NOFILE: "1048576"
+    networks:
+      - esg-network
+
+  # MinIO: backend S3 compatibile per Supabase Storage
+  minio:
+    image: minio/minio:latest
+    container_name: supabase-minio
+    restart: unless-stopped
+    env_file: .env
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9001:9001"  # console (dev). In prod: chiudere o mettere dietro proxy.
+    networks:
+      - esg-network
+
+  supabase-storage:
+    image: supabase/storage-api:v1.11.13
+    container_name: supabase-storage
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      - supabase-db
+      - minio
+    environment:
+      ANON_KEY: ${SUPABASE_ANON_KEY}
+      SERVICE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      POSTGREST_URL: http://supabase-rest:3000
+      PGRST_JWT_SECRET: ${SUPABASE_JWT_SECRET}
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@supabase-db:5432/postgres
+      FILE_SIZE_LIMIT: 52428800
+      STORAGE_BACKEND: s3
+      GLOBAL_S3_BUCKET: documents
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_S3_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AWS_S3_FORCE_PATH_STYLE: "true"
+    networks:
+      - esg-network
+
+  supabase-studio:
+    image: supabase/studio:latest
+    container_name: supabase-studio
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      - supabase-db
+      - supabase-kong
+    environment:
+      STUDIO_PG_META_URL: http://supabase-meta:8080
+      SUPABASE_URL: http://supabase-kong:8000
+      # SUPABASE_PUBLIC_URL: http://localhost:54321
+      SUPABASE_PUBLIC_URL: http://host.docker.internal:54321
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+    ports:
+      - "54323:4000"  # Studio UI
+    networks:
+      - esg-network
+
+  supabase-meta:
+    image: supabase/postgres-meta:v0.83.2
+    container_name: supabase-meta
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      - supabase-db
+    environment:
+      PG_META_DB_HOST: supabase-db
+      PG_META_DB_PORT: 5432
+      PG_META_DB_NAME: postgres
+      PG_META_DB_USER: postgres
+      PG_META_DB_PASSWORD: ${POSTGRES_PASSWORD}
+    networks:
+      - esg-network
+
+  # -----------------------------
